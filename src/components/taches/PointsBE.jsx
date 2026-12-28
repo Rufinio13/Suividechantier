@@ -1,12 +1,12 @@
 // Tâches d'une note (journal des commentaires ou Bureau d'Études) :
 // Désignation · Date prévisionnelle · Priorité · Action / commentaire · Qui · Terminé
-// Ordinateur / tablette : tableau. Téléphone : une carte par tâche, désignation en gros.
+// Ordinateur / tablette : tableau. Téléphone : liste compacte, on appuie sur une tâche pour l'ouvrir.
 // Utilisé par le Planning (journal + Bureau d'Études) et par l'onglet BE.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ChevronDown, X, Plus } from 'lucide-react';
+import { ChevronDown, X, Plus, MessageSquare, Trash2 } from 'lucide-react';
 import { pourLaTache, formatDateHeure } from '@/components/taches/TachesInline.jsx';
-import { IMPORTANCES, importanceDe, estEnRetard, joursDeRetard, estPourAujourdhui } from '@/lib/bureauEtudes';
+import { IMPORTANCES, importanceDe, estEnRetard, joursDeRetard, estPourAujourdhui, formatDatePrevue } from '@/lib/bureauEtudes';
 
 // Date ISO → JJ/MM/AAAA (heure locale)
 const formatJour = (iso) => {
@@ -16,7 +16,7 @@ const formatJour = (iso) => {
 
 // Affichage téléphone (sous 768 px)
 const REQUETE_MOBILE = '(max-width: 767px)';
-function useEstMobile() {
+export function useEstMobile() {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(REQUETE_MOBILE).matches);
   useEffect(() => {
     const mq = window.matchMedia(REQUETE_MOBILE);
@@ -27,12 +27,13 @@ function useEstMobile() {
   return mobile;
 }
 
-const CHAMP = 'w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm hover:border-slate-200 focus:border-slate-300 focus:bg-white focus:outline-none disabled:hover:border-transparent';
+// Sur téléphone, texte en 16 px : en dessous, l'iPhone zoome tout seul quand on touche le champ
+const CHAMP = 'w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-base md:text-sm hover:border-slate-200 focus:border-slate-300 focus:bg-white focus:outline-none disabled:hover:border-transparent';
 
 // Zone de texte dont la hauteur suit exactement son contenu (le texte revient à la ligne).
 // Recalculée quand le texte change ET quand la largeur change (rotation du téléphone,
 // onglet affiché après coup, animation d'ouverture…), sinon la hauteur reste figée trop grande.
-function TexteAuto({ className = '', ...props }) {
+export function TexteAuto({ className = '', ...props }) {
   const ref = useRef(null);
 
   const ajuster = () => {
@@ -81,7 +82,7 @@ function ChampTexte({ valeur, placeholder, onEnregistrer, disabled, className = 
   );
 }
 
-function PastillePriorite({ valeur, onChange, disabled }) {
+export function PastillePriorite({ valeur, onChange, disabled }) {
   const imp = importanceDe(valeur || 'normale');
   return (
     <span className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full pl-2.5 pr-6 py-1 text-xs font-medium ${imp.pastille}`}>
@@ -124,7 +125,7 @@ function AnciennesReponses({ ligne }) {
 }
 
 // ─── Saisie d'une nouvelle tâche ──────────────────────────────────────────────
-const SAISIE = 'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm placeholder:text-slate-400 focus:border-slate-400 focus:outline-none';
+export const SAISIE = 'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-base md:text-sm placeholder:text-slate-400 focus:border-slate-400 focus:outline-none';
 const NOUVEAU_VIDE = { importance: 'normale', texte: '', date_prevue: '', commentaire: '', qui: '' };
 
 function useNouvellePoint({ auteur, onAjouter, onFermer }) {
@@ -202,10 +203,94 @@ function CarteAjout(props) {
   );
 }
 
+// Téléphone : une tâche sur une ou deux lignes ; un appui ouvre le détail modifiable.
+function TacheMobile({ ligne, a, lectureSeule, retard, libelleRetard }) {
+  const [ouvert, setOuvert] = useState(false);
+  const basculer = () => {
+    // Quitte le champ en cours de saisie avant de refermer, pour qu'il soit enregistré
+    document.activeElement?.blur?.();
+    setOuvert(o => !o);
+  };
+  const date = formatDatePrevue(ligne.date_prevue);
+  const infos = [!retard && date, ligne.qui].filter(Boolean).join(' · ');
+
+  return (
+    <div className={`rounded-lg border ${ligne.checked
+      ? 'border-green-200 bg-green-50'
+      : retard ? 'border-red-200 border-l-4 border-l-red-500 bg-red-50' : 'border-slate-200 bg-white'}`}>
+      <div className="flex items-start">
+        {/* Zone de coche élargie, pour le doigt */}
+        <label className="flex shrink-0 cursor-pointer p-3">
+          <Checkbox checked={!!ligne.checked} disabled={lectureSeule} aria-label="Terminé" onCheckedChange={a.termine}
+            className={`h-5 w-5 ${ligne.checked ? 'border-green-600 data-[state=checked]:bg-green-600 data-[state=checked]:text-white' : ''}`} />
+        </label>
+        {/* Ouverte : le titre se modifie sur place, la flèche referme */}
+        {ouvert ? (
+          <>
+            <div className="min-w-0 flex-1 py-1.5">
+              <ChampTexte valeur={ligne.texte} disabled={lectureSeule} obligatoire onEnregistrer={a.texte}
+                className={`!px-0 font-medium ${ligne.checked ? 'text-green-900' : 'text-slate-900'}`} />
+            </div>
+            <button type="button" onClick={basculer} aria-expanded aria-label="Refermer l'action" className="shrink-0 p-3 text-slate-400">
+              <ChevronDown size={18} className="rotate-180" />
+            </button>
+          </>
+        ) : (
+        <button type="button" onClick={basculer} aria-expanded={false} className="flex min-w-0 flex-1 items-start gap-2 py-2.5 pr-3 text-left">
+          <span className="min-w-0 flex-1">
+            <span className={`break-words text-[15px] font-medium leading-snug line-clamp-2 ${ligne.checked ? 'text-green-900' : 'text-slate-900'}`}>
+              {ligne.texte}
+            </span>
+            {(retard || infos || ligne.commentaire || ligne.importance === 'haute') && (
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
+                {ligne.importance === 'haute' && !ligne.checked && (
+                  <span className="inline-flex items-center gap-1 font-medium text-red-700"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />Haute</span>
+                )}
+                {retard && <span className="font-semibold text-red-700">{libelleRetard}</span>}
+                {infos && <span className="min-w-0 break-words">{infos}</span>}
+                {ligne.commentaire && <MessageSquare size={12} className="shrink-0 text-slate-400" aria-label="Avec commentaire" />}
+              </span>
+            )}
+          </span>
+          <ChevronDown size={18} className="mt-0.5 shrink-0 text-slate-400" />
+        </button>
+        )}
+      </div>
+
+      {ouvert && (
+        <div className="space-y-2 border-t border-slate-200/70 p-3">
+          <AnciennesReponses ligne={ligne} />
+          <div title={infoCommentaire(ligne)}>
+            <ChampTexte valeur={ligne.commentaire} disabled={lectureSeule} placeholder="Commentaire…"
+              className="!border-slate-200 bg-white text-slate-800" onEnregistrer={a.commentaire} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="date" value={ligne.date_prevue || ''} disabled={lectureSeule} aria-label="Date prévisionnelle" onChange={a.date}
+              className={`rounded-md border bg-white px-2 py-1 text-base ${retard ? 'border-red-300 font-semibold text-red-700' : 'border-slate-200 text-slate-700'}`} />
+            <PastillePriorite valeur={ligne.importance} disabled={lectureSeule} onChange={a.priorite} />
+            {retard && <span className="text-xs font-semibold text-red-700">{libelleRetard}</span>}
+          </div>
+          <ChampTexte valeur={ligne.qui} disabled={lectureSeule} placeholder="Qui ?"
+            className="!border-slate-200 bg-white text-slate-800" onEnregistrer={a.qui} />
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-green-700">{ligne.checked && ligne.termine_le ? `Terminé le ${formatJour(ligne.termine_le)}` : ''}</span>
+            {!lectureSeule && (
+              <button type="button" onClick={a.supprimer} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-medium text-red-600">
+                <Trash2 size={14} /> Supprimer
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * - lignes : tâches de la note
  * - onModifier(transformer) : transformer(lignes) → nouvelles lignes (relu en base avant écriture)
  * - onAjouter(point) : ajoute une tâche ; absent = pas d'ajout
+ * - ajoutOuvert / setAjoutOuvert : facultatifs, si le bouton d'ajout du haut est placé ailleurs (en-tête de la note)
  * - auteur : nom de l'utilisateur connecté (auteur des commentaires)
  * - filtreJour : n'affiche que les tâches prévues aujourd'hui, en retard ou sans date
  * - masquerCoches : les tâches terminées sont masquées (après un court instant quand on vient de cocher)
@@ -216,6 +301,7 @@ const DELAI_MASQUAGE_MS = 1200;
 export function TableauPointsBE({
   lignes, lectureSeule, auteur, onModifier, onErreur, onAjouter,
   filtreJour = false, masquerCoches = false, onToutTermine,
+  ajoutOuvert: ajoutExterne, setAjoutOuvert: setAjoutExterne,
 }) {
   const mobile = useEstMobile();
   // Tâches cochées à l'instant : encore visibles un court moment pour voir la coche se faire
@@ -227,7 +313,11 @@ export function TableauPointsBE({
     .map((ligne, index) => ({ ligne, index }))
     .filter(({ ligne, index }) => !masquerCoches || !ligne.checked || justeCochees.has(cle(ligne, index)))
     .filter(({ ligne }) => !filtreJour || estPourAujourdhui(ligne));
-  const [ajoutOuvert, setAjoutOuvert] = useState(false);
+  // Saisie ouverte en haut ou en bas de la liste, selon le bouton utilisé (null = fermée)
+  const [ajoutInterne, setAjoutInterne] = useState(null);
+  const boutonHautAilleurs = !!setAjoutExterne;
+  const ajoutOuvert = boutonHautAilleurs ? ajoutExterne : ajoutInterne;
+  const setAjoutOuvert = setAjoutExterne || setAjoutInterne;
   const peutAjouter = !lectureSeule && !!onAjouter;
 
   const maj = (ligne, index, patch) =>
@@ -268,13 +358,15 @@ export function TableauPointsBE({
     supprimer: () => supprimer(ligne, index),
   });
 
-  const fermerAjout = () => setAjoutOuvert(false);
-  const boutonAjout = peutAjouter && !ajoutOuvert && (
-    <button type="button" onClick={() => setAjoutOuvert(true)}
-      className="mt-2 inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-      <Plus size={15} /> Ajouter une tâche
+  const fermerAjout = () => setAjoutOuvert(null);
+  const boutonAjout = (position) => peutAjouter && !ajoutOuvert && !(position === 'haut' && boutonHautAilleurs) && (
+    <button type="button" onClick={() => setAjoutOuvert(position)}
+      className={`${position === 'haut' ? 'mb-2' : 'mt-2'} inline-flex h-10 w-full items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 md:h-8 md:w-auto`}>
+      <Plus size={15} /> Ajouter une action
     </button>
   );
+  // Liste longue : le bouton est répété en bas pour ne pas avoir à remonter
+  const boutonBas = visibles.length > 3 && boutonAjout('bas');
 
   if (visibles.length === 0 && !ajoutOuvert) {
     if (lignes.length > 0) {
@@ -283,12 +375,12 @@ export function TableauPointsBE({
         : 'Toutes les tâches sont terminées.';
       return (
         <>
+          {boutonAjout('haut')}
           <p className="rounded-md bg-white/70 px-3 py-2 text-sm italic text-slate-500">{message}</p>
-          {boutonAjout}
         </>
       );
     }
-    return boutonAjout || <p className="rounded-md bg-white/70 px-3 py-2 text-sm italic text-slate-500">Aucune tâche.</p>;
+    return boutonAjout('haut') || <p className="rounded-md bg-white/70 px-3 py-2 text-sm italic text-slate-500">Aucune tâche.</p>;
   }
 
   // Couleur de la ligne : vert si terminée, rouge si en retard
@@ -302,56 +394,28 @@ export function TableauPointsBE({
     return n > 0 ? `Retard ${n} j` : null;
   };
 
-  // ─── Téléphone : une carte par tâche ─────────────────────────────────────
+  // ─── Téléphone : liste compacte ─────────────────────────────────────
   if (mobile) {
+    const carteAjout = peutAjouter && <CarteAjout auteur={auteur} onAjouter={onAjouter} onFermer={fermerAjout} />;
     return (
       <div className="space-y-2">
-        {visibles.map(({ ligne, index }) => {
-          const a = actions(ligne, index);
-          const retard = estEnRetard(ligne);
-          return (
-            <div key={ligne.id || index}
-              className={`rounded-lg border p-2.5 ${ligne.checked
-                ? 'border-green-200 bg-green-50'
-                : retard ? 'border-red-200 border-l-4 border-l-red-500 bg-red-50' : 'border-slate-200 bg-white'}`}>
-              <div className="flex items-start gap-1">
-                <div className="min-w-0 flex-1">
-                  <ChampTexte valeur={ligne.texte} disabled={lectureSeule} obligatoire onEnregistrer={a.texte}
-                    className={`text-base font-semibold ${ligne.checked ? 'text-green-900' : 'text-slate-900'}`} />
-                </div>
-                {!lectureSeule && (
-                  <button type="button" title="Supprimer la tâche" onClick={a.supprimer} className="mt-1 p-1 text-slate-300 hover:text-red-600">
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
-              <AnciennesReponses ligne={ligne} />
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2">
-                <input type="date" value={ligne.date_prevue || ''} disabled={lectureSeule} aria-label="Date prévisionnelle"
-                  onChange={a.date}
-                  className={`rounded-md border border-slate-200 bg-white px-2 py-1 text-sm ${retard ? 'font-semibold text-red-700 border-red-300' : 'text-slate-700'}`} />
-                {retard && <span className="text-xs font-semibold text-red-700">{libelleRetard(ligne)}</span>}
-                <PastillePriorite valeur={ligne.importance} disabled={lectureSeule} onChange={a.priorite} />
-                <span className="ml-auto"><CaseTermine ligne={ligne} disabled={lectureSeule} onBasculer={a.termine} /></span>
-              </div>
-              <div className="mt-1.5 min-w-0 space-y-0.5" title={infoCommentaire(ligne)}>
-                <ChampTexte valeur={ligne.commentaire} disabled={lectureSeule} placeholder="Action / commentaire…"
-                  className="text-slate-800" onEnregistrer={a.commentaire} />
-                <ChampTexte valeur={ligne.qui} disabled={lectureSeule} placeholder="Qui ?"
-                  className="text-xs text-slate-600" onEnregistrer={a.qui} />
-              </div>
-            </div>
-          );
-        })}
-        {peutAjouter && ajoutOuvert && <CarteAjout auteur={auteur} onAjouter={onAjouter} onFermer={fermerAjout} />}
-        {boutonAjout}
+        {boutonAjout('haut')}
+        {ajoutOuvert === 'haut' && carteAjout}
+        {visibles.map(({ ligne, index }) => (
+          <TacheMobile key={ligne.id || index} ligne={ligne} a={actions(ligne, index)} lectureSeule={lectureSeule}
+            retard={estEnRetard(ligne)} libelleRetard={libelleRetard(ligne)} />
+        ))}
+        {ajoutOuvert === 'bas' && carteAjout}
+        {boutonBas}
       </div>
     );
   }
 
   // ─── Ordinateur / tablette : tableau ─────────────────────────────────────
+  const ligneAjout = peutAjouter && <LigneAjout auteur={auteur} onAjouter={onAjouter} onFermer={fermerAjout} />;
   return (
     <>
+      {boutonAjout('haut')}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full min-w-[760px] table-fixed text-sm">
           <colgroup>
@@ -374,6 +438,7 @@ export function TableauPointsBE({
               <th />
             </tr>
           </thead>
+          {ajoutOuvert === 'haut' && <tbody className="border-b border-slate-200">{ligneAjout}</tbody>}
           <tbody>
             {visibles.map(({ ligne, index }) => {
               const a = actions(ligne, index);
@@ -419,14 +484,10 @@ export function TableauPointsBE({
               );
             })}
           </tbody>
-          {peutAjouter && ajoutOuvert && (
-            <tfoot>
-              <LigneAjout auteur={auteur} onAjouter={onAjouter} onFermer={fermerAjout} />
-            </tfoot>
-          )}
+          {ajoutOuvert === 'bas' && <tfoot>{ligneAjout}</tfoot>}
         </table>
       </div>
-      {boutonAjout}
+      {boutonBas}
     </>
   );
 }

@@ -3,9 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
 import { useCommentaires, nouvelId } from '@/context/CommentairesContext.jsx';
-import { Plus, Edit2, Trash2, MessageSquare, Ruler, Check, CalendarDays, CheckCircle2, ClipboardCheck, FileText } from 'lucide-react';
+import { Plus, Trash2, MessageSquare, Ruler, Check, CalendarDays, CheckCircle2, ClipboardCheck, FileText } from 'lucide-react';
 import { SaisieRapide, parseTaches, formatDateHeure } from '@/components/taches/TachesInline.jsx';
-import { TableauPointsBE } from '@/components/taches/PointsBE.jsx';
+import { TableauPointsBE, TexteAuto, PastillePriorite, SAISIE, useEstMobile } from '@/components/taches/PointsBE.jsx';
 import { estPourAujourdhui } from '@/lib/bureauEtudes';
 
 // Couleurs communes : bleu clair en cours, vert clair quand tout est coché
@@ -27,14 +27,12 @@ export const CATEGORIES_COMMENTAIRE = {
   journal: {
     titre: 'Chantier',
     description: 'Suivez les discussions et notes importantes relatives à ce chantier.',
-    placeholder: 'Nouveau commentaire : titre…',
     vide: 'Aucun commentaire pour ce chantier pour le moment.',
     icon: MessageSquare,
   },
   bureau_etudes: {
     titre: "Bureau d'Études",
     description: "Notes et échanges avec le bureau d'études pour ce chantier.",
-    placeholder: 'Nouvelle note BE : titre…',
     vide: "Aucune note du bureau d'études pour ce chantier pour le moment.",
     icon: Ruler,
   },
@@ -103,6 +101,9 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
   } = useCommentaires();
 
   const [titreEdite, setTitreEdite] = useState(null);
+  const mobile = useEstMobile();
+  // Saisie d'une action : ouverte par le bouton de l'en-tête ('haut') ou celui sous la liste ('bas')
+  const [ajoutOuvert, setAjoutOuvert] = useState(null);
 
   const lignes = parseLignes(commentaire);
   const nbCoches = lignes.filter(l => l.checked).length;
@@ -155,23 +156,23 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
   };
 
   return (
-    <li className={`p-4 border-2 rounded-lg shadow-sm ${s.carte}`}>
+    <li className={`${mobile ? 'p-3' : 'p-4'} border-2 rounded-lg shadow-sm ${s.carte}`}>
       {/* En-tête : titre + compteur + actions */}
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex-1 min-w-0">
           {titreEdite !== null ? (
             <div className="flex items-center gap-1">
               <SaisieRapide value={titreEdite} onChange={setTitreEdite} onSubmit={validerTitre}
-                onCancel={() => setTitreEdite(null)} autoFocus className="flex-1" />
+                onCancel={() => setTitreEdite(null)} autoFocus className="flex-1 text-base md:text-sm" />
               <Button size="icon" className="h-8 w-8 shrink-0" onClick={validerTitre} title="Valider">
                 <Check size={16} />
               </Button>
             </div>
           ) : (
             <h4
-              className={`font-semibold text-base cursor-text ${s.titre}`}
-              onDoubleClick={() => setTitreEdite(commentaire.titre || '')}
-              title="Double-clic pour modifier le titre"
+              className={`font-semibold text-base break-words cursor-text ${s.titre}`}
+              onClick={() => setTitreEdite(commentaire.titre || '')}
+              title="Cliquer pour modifier le titre"
             >
               {commentaire.compte_rendu_id && (
                 <span className="inline-flex items-center gap-1 mr-2 align-middle text-[11px] font-medium px-1.5 py-0.5 rounded bg-white/70 text-slate-600 border" title="Actions issues d'un compte rendu (onglet Compte rendu)">
@@ -187,22 +188,21 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
             </h4>
           )}
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {nbTotal > 0 && (
+        {titreEdite === null && <div className="flex items-center gap-1 shrink-0">
+          {!mobile && nbTotal > 0 && (
             <span className="text-xs px-2 py-1 rounded text-slate-600 bg-white/50">
               {nbCoches}/{nbTotal} cochés
             </span>
           )}
-          <Button variant="ghost" size="icon" title="Modifier le titre"
-            onClick={() => setTitreEdite(commentaire.titre || '')}
-            className="h-8 w-8 text-slate-600 hover:text-slate-800 hover:bg-white/50">
-            <Edit2 size={15} />
+          <Button variant="outline" size="sm" aria-label="Ajouter une action" title="Ajouter une action" disabled={!!ajoutOuvert}
+            onClick={() => setAjoutOuvert('haut')} className="h-8 px-2 bg-white text-slate-700">
+            <Plus size={15} className="mr-1" />{mobile ? 'Action' : 'Ajouter une action'}
           </Button>
           <Button variant="ghost" size="icon" title="Supprimer" onClick={supprimer}
             className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-100">
             <Trash2 size={15} />
           </Button>
-        </div>
+        </div>}
       </div>
 
       {/* Tableau priorité / désignation / date / commentaire / qui / terminé (journal et BE) */}
@@ -214,6 +214,8 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
         onAjouter={(point) => ajouterLigne(point)}
         filtreJour={filtreJour}
         masquerCoches={masquerCoches}
+        ajoutOuvert={ajoutOuvert}
+        setAjoutOuvert={setAjoutOuvert}
       />
 
       <p className="text-xs mt-3 italic text-slate-600">
@@ -223,34 +225,82 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
   );
 }
 
+// Nouvelle action : titre, commentaire, date, priorité, qui. Rien n'est enregistré avant « Enregistrer ».
+const ACTION_VIDE = { titre: '', commentaire: '', date_prevue: '', importance: 'normale', qui: '' };
+
+function NouvelleAction({ onCreer, onFermer }) {
+  const [action, setAction] = useState(ACTION_VIDE);
+  const [envoi, setEnvoi] = useState(false);
+  const champ = (nom) => ({ value: action[nom], onChange: (e) => setAction(a => ({ ...a, [nom]: e.target.value })) });
+
+  const enregistrer = async () => {
+    if (!action.titre.trim() || envoi) return;
+    setEnvoi(true);
+    const ok = await onCreer(action);
+    setEnvoi(false);
+    if (ok) onFermer();
+  };
+
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border-2 border-[#9FC760] bg-white p-3"
+      onKeyDown={(e) => { if (e.key === 'Escape') onFermer(); }}>
+      <input autoFocus aria-label="Titre" placeholder="Titre de l'action" className={`${SAISIE} font-semibold`} {...champ('titre')}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enregistrer(); } }} />
+      <TexteAuto aria-label="Commentaire" placeholder="Commentaire" className={`${SAISIE} min-h-[72px]`} {...champ('commentaire')} />
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="date" aria-label="Date prévisionnelle" className={`${SAISIE} !w-auto`} {...champ('date_prevue')} />
+        <PastillePriorite valeur={action.importance} onChange={(importance) => setAction(a => ({ ...a, importance }))} />
+        <input aria-label="Qui" placeholder="Qui ?" className={`${SAISIE} min-w-[8rem] flex-1 !w-auto`} {...champ('qui')} />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onFermer}>Annuler</Button>
+        <Button onClick={enregistrer} disabled={!action.titre.trim() || envoi}>Enregistrer</Button>
+      </div>
+    </div>
+  );
+}
+
 // Bloc de notes (journal, bureau d'études) d'un chantier, avec ses filtres.
 // `commentaires` : toutes les notes de la catégorie.
 export function CommentairesBloc({ categorie, chantierId, commentaires, className = '' }) {
   const theme = CATEGORIES_COMMENTAIRE[categorie];
   const Icon = theme.icon;
   const { toast } = useToast();
-  const { addCommentaire } = useCommentaires();
+  const { addCommentaire, auteur } = useCommentaires();
 
-  const [titre, setTitre] = useState('');
-  const [envoi, setEnvoi] = useState(false);
+  const [saisieOuverte, setSaisieOuverte] = useState(false);
+  // Notes créées depuis l'ouverture de l'écran : gardées en haut de la liste
+  const [creees, setCreees] = useState([]);
   const [filtres, setFiltres] = useState(FILTRES_PAR_DEFAUT);
 
-  const notesAffichees = filtrerNotes(commentaires, filtres);
+  const rang = (note) => { const i = creees.indexOf(note.id); return i === -1 ? creees.length : i; };
+  const notesAffichees = filtrerNotes(commentaires, filtres).sort((a, b) => rang(a) - rang(b));
   const nbTerminees = commentaires.filter(noteTerminee).length;
 
-  // Les tâches s'ajoutent ensuite dans le tableau de la note
-  const creer = async () => {
-    const t = titre.trim();
-    if (!t || envoi) return;
-    setEnvoi(true);
+  // Une action = une note avec sa première ligne (même titre) ; d'autres lignes peuvent s'y ajouter ensuite
+  const creer = async (action) => {
+    const titre = action.titre.trim();
+    const texteCommentaire = action.commentaire.trim();
+    const ligne = {
+      id: nouvelId(),
+      checked: false,
+      texte: titre,
+      importance: action.importance,
+      date_prevue: action.date_prevue || null,
+      qui: action.qui.trim() || null,
+      commentaire: texteCommentaire || null,
+      ...(texteCommentaire ? { commentaire_par: auteur, commentaire_le: new Date().toISOString() } : {}),
+    };
     try {
-      await addCommentaire(chantierId, t, JSON.stringify([]), categorie);
-      setTitre('');
+      const { data } = await addCommentaire(chantierId, titre, JSON.stringify([ligne]), categorie);
+      setCreees(ids => [data.id, ...ids]);
+      // Date future : le filtre « Aujourd'hui » cacherait l'action qu'on vient de créer
+      if (!estPourAujourdhui(ligne)) setFiltres(f => ({ ...f, jour: false }));
+      return true;
     } catch (error) {
-      console.error('Erreur création commentaire:', error);
-      toast({ title: 'Erreur', description: "Impossible d'ajouter le commentaire.", variant: 'destructive' });
-    } finally {
-      setEnvoi(false);
+      console.error('Erreur création action:', error);
+      toast({ title: 'Erreur', description: "Impossible d'ajouter l'action.", variant: 'destructive' });
+      return false;
     }
   };
 
@@ -269,14 +319,15 @@ export function CommentairesBloc({ categorie, chantierId, commentaires, classNam
           </div>
         )}
 
-        {/* Création directe d'une note */}
-        <div className="flex flex-col sm:flex-row gap-2 pt-3">
-          <SaisieRapide value={titre} onChange={setTitre} onSubmit={creer}
-            placeholder={theme.placeholder} className="h-9 sm:flex-1" />
-          <Button onClick={creer} disabled={!titre.trim() || envoi} className="h-9">
-            <Plus className="mr-1 h-4 w-4" /> Ajouter
-          </Button>
-        </div>
+        {saisieOuverte ? (
+          <NouvelleAction onCreer={creer} onFermer={() => setSaisieOuverte(false)} />
+        ) : (
+          <div className="pt-3">
+            <Button onClick={() => setSaisieOuverte(true)} className="h-11 w-full md:h-9 md:w-auto">
+              <Plus className="mr-1 h-4 w-4" /> Ajouter une action
+            </Button>
+          </div>
+        )}
       </CardHeader>
       <CardContent>
         {notesAffichees.length > 0 ? (

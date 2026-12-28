@@ -1,6 +1,6 @@
 // src/pages/ControlQualite.jsx
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext.jsx';
 import { useReferentielCQ } from '@/context/ReferentielCQContext.jsx';
@@ -15,8 +15,11 @@ import { ControleQualiteSousCategorieFormModal } from '@/components/controle-qua
 import { useToast } from "@/components/ui/use-toast";
 import { v4 as uuidv4 } from 'uuid';
 
-export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }) {
+// cibleNC { modeleId, categorieId, sousCategorieId, pointControleId } : point à déplier et à afficher à l'ouverture
+export function ControlQualite({ isEmbedded = false, embeddedChantierId = null, cibleNC = null }) {
   const params = useParams();
+  const location = useLocation();
+  const cible = cibleNC || location.state?.cibleNC || null;
   const chantierId = isEmbedded ? embeddedChantierId : params.id;
 
   const { chantiers } = useChantier();
@@ -136,6 +139,10 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
 
   const handlePointResultatChange = (modeleId, categorieId, sousCategorieId, pointControleId, resultat, explicationNC, photos, plans, dateReprisePrevisionnelle, repriseValidee, soustraitantId) => {
     setResultatsTousModeles(prev => {
+      // Garde les infos saisies par l'artisan (photos et commentaire de reprise, dates…),
+      // sauf quand le point redevient non conforme : nouvelle non-conformité
+      const ancien = prev[modeleId]?.[categorieId]?.[sousCategorieId]?.[pointControleId] || {};
+      const base = resultat === 'NC' && ancien.resultat !== 'NC' ? {} : ancien;
       const updated = {
         ...prev,
         [modeleId]: {
@@ -145,6 +152,7 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
             [sousCategorieId]: {
               ...(prev[modeleId]?.[categorieId]?.[sousCategorieId] || {}),
               [pointControleId]: {
+                ...base,
                 resultat,
                 explicationNC,
                 photos,
@@ -572,6 +580,7 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
                     <ControleQualiteDomaineItem
                       key={cat.id}
                       domaine={cat}
+                      cible={isInitialized && cible?.modeleId === modele.id && cible.categorieId === cat.id ? cible : null}
                       resultatsDomaine={resultatsTousModeles[modele.id]?.[cat.id] || {}}
                       chantierId={chantierId}
                       modeleId={modele.id}

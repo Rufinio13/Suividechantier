@@ -20,9 +20,10 @@ export function ControleQualiteSousCategorieItem({
     onDeletePointControle,
     onUpdateNomCategorie,
     onSupprimerSousCategorie,
+    cible = null,
     documents = []
 }) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(!!cible);
   const [isAddPointModalOpen, setIsAddPointModalOpen] = useState(false);
   const [isEditingNom, setIsEditingNom] = useState(false);
   const [editedNom, setEditedNom] = useState(sousCategorie.nom);
@@ -123,6 +124,7 @@ export function ControleQualiteSousCategorieItem({
                   <PointControleResultatItem 
                     key={pc.id}
                     point={pc}
+                    estCible={cible?.pointControleId === pc.id}
                     resultatData={resultatsSousCategorie[pc.id]}
                     chantierId={chantierId}
                     modeleId={modeleId}

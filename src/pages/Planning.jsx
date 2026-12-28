@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext.jsx';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
@@ -19,10 +19,15 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { StorageImage } from '@/components/StorageImage.jsx';
 import { openStorageFile } from '@/lib/storage';
+import { NonConformiteMobile } from '@/components/planning/NonConformiteMobile.jsx';
+import { useEstMobile } from '@/components/taches/PointsBE.jsx';
 import { CommentairesBloc, noteTerminee } from '@/components/planning/CommentairesBloc.jsx';
 
-export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
+// onOuvrirNC(cible) : ouvre une non-conformité dans l'onglet Contrôle qualité de la fiche chantier
+export function Planning({ isEmbedded = false, embeddedChantierId = null, onOuvrirNC }) {
   const params = useParams();
+  const navigate = useNavigate();
+  const mobile = useEstMobile();
   const chantierId = isEmbedded ? embeddedChantierId : params.id;
   
   console.log("🏗️ Planning - isEmbedded:", isEmbedded, "| embeddedChantierId:", embeddedChantierId, "| params.id:", params.id, "| chantierId final:", chantierId);
@@ -235,6 +240,17 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
         variant: "destructive",
       });
     }
+  };
+
+  const ouvrirNC = ({ modeleId, categorieId, sousCategorieId, pointControleId }) => {
+    const cible = { modeleId, categorieId, sousCategorieId, pointControleId };
+    if (onOuvrirNC) onOuvrirNC(cible);
+    else navigate(`/chantiers/${chantierId}/controle-qualite`, { state: { cibleNC: cible } });
+  };
+
+  const nomArtisan = (id) => {
+    const st = id && sousTraitants.find(s => s.id === id);
+    return st ? st.nomsocieteST || [st.PrenomST, st.nomST].filter(Boolean).join(' ') : '';
   };
 
   // ✅ VALIDATION REPRISE NC
@@ -476,13 +492,20 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
         <CardContent>
           {pointsNCNonValides.length > 0 ? (
             <ul className="space-y-3">
-              {pointsNCNonValides.map((pnc, idx) => (
+              {pointsNCNonValides.map((pnc, idx) => mobile ? (
+                <NonConformiteMobile key={`${pnc.modeleId}-${pnc.pointControleId}-${idx}`} pnc={pnc}
+                  artisan={nomArtisan(pnc.soustraitant_id)}
+                  onOuvrir={() => ouvrirNC(pnc)} onValider={() => handleValiderReprise(pnc)} />
+              ) : (
                 <li key={`${pnc.modeleId}-${pnc.pointControleId}-${idx}`} className={`p-3 border rounded-md ${
                   pnc.artisan_repris ? 'bg-yellow-50 border-yellow-300' : 'bg-red-50 border-red-200'
                 }`}>
                   <div className="flex justify-between items-start">
                     <div className="flex-1">
-                      <p className="font-medium text-sm text-red-700">{pnc.libelle}</p>
+                      <button type="button" onClick={() => ouvrirNC(pnc)} title="Ouvrir la non-conformité (photos, plans…)"
+                        className="text-left font-medium text-sm text-red-700 hover:underline">
+                        {pnc.libelle}
+                      </button>
                       <p className="text-xs text-slate-500">
                         {pnc.modeleTitre} &gt; {pnc.categorieNom} &gt; {pnc.sousCategorieNom}
                         {pnc.isChantierSpecific && (

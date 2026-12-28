@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,8 +20,16 @@ import { openStorageFile, signFilesForEmail } from '@/lib/storage';
 
 export function PointControleResultatItem({
   point, resultatData, chantierId, modeleId, domaineId, sousCategorieId,
-  onResultatChange, onUpdatePointControle, onDeletePointControle, documents = []
+  onResultatChange, onUpdatePointControle, onDeletePointControle, estCible = false, documents = []
 }) {
+  // Point ouvert depuis la liste des non-conformités : on y descend une fois les catégories dépliées
+  const refPoint = useRef(null);
+  useEffect(() => {
+    if (!estCible) return undefined;
+    const t = setTimeout(() => refPoint.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
+    return () => clearTimeout(t);
+  }, [estCible]);
+
   const [isExpanded, setIsExpanded] = useState(
     resultatData?.resultat === 'NC' || (resultatData?.resultat === 'C' && resultatData?.repriseValidee)
   );
@@ -132,8 +140,8 @@ export function PointControleResultatItem({
   );
 
   return (
-    <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="p-3 border rounded-md bg-slate-50 hover:shadow-sm transition-shadow">
+    <motion.div ref={refPoint} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className={`p-3 border rounded-md bg-slate-50 hover:shadow-sm transition-shadow scroll-mt-16 ${estCible ? 'ring-2 ring-red-400' : ''}`}>
       {/* Téléphone : libellé + ⋮, puis C / NC / SO sur toute la largeur, puis Photos.
           Ordinateur : libellé | Photos | C / NC / SO | ⋮ sur une seule ligne. */}
       <div className="flex flex-col md:flex-row md:items-center gap-2">

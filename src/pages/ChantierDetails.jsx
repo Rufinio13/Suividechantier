@@ -40,6 +40,8 @@ export function ChantierDetails() {
   // ?onglet=audit&audit=<id> : ouvre directement un onglet (et un audit), ex. depuis la page Audit chantier
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get("onglet") || "planning");
+  // Non-conformité à ouvrir dans l'onglet Contrôle qualité (clic depuis le Planning)
+  const [cibleNC, setCibleNC] = useState(null);
   const { getMembre } = useMembresAgence();
 
   // ✅ Notifications photos : point rouge tant que l'onglet Photos n'a pas été ouvert
@@ -170,7 +172,7 @@ export function ChantierDetails() {
           </div>
 
           {/* ONGLETS EN TUILES */}
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={(onglet) => { setCibleNC(null); setActiveTab(onglet); }} className="w-full">
             <TabsList className="grid w-full grid-cols-4 lg:grid-cols-8 gap-2 h-auto bg-transparent p-0">
               {[
                 { value: "planning", label: "Planning", icon: ListChecks },
@@ -209,7 +211,8 @@ export function ChantierDetails() {
             </TabsList>
 
             <TabsContent value="planning" className="mt-6">
-              <Planning isEmbedded embeddedChantierId={chantier.id} />
+              <Planning isEmbedded embeddedChantierId={chantier.id}
+                onOuvrirNC={(cible) => { setCibleNC(cible); setActiveTab("controle-qualite"); }} />
             </TabsContent>
 
             <TabsContent value="commandes" className="mt-6">
@@ -225,7 +228,7 @@ export function ChantierDetails() {
             </TabsContent>
 
             <TabsContent value="controle-qualite" className="mt-6">
-              <ControlQualite isEmbedded embeddedChantierId={chantier.id} />
+              <ControlQualite isEmbedded embeddedChantierId={chantier.id} cibleNC={cibleNC} />
             </TabsContent>
 
             <TabsContent value="compte-rendu" className="mt-6">

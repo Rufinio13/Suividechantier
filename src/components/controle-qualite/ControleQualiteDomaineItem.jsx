@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,9 +22,12 @@ export function ControleQualiteDomaineItem({
     onSupprimerCategorie,
     onSupprimerSousCategorie,
     onAddSousCategorie,
+    cible = null,
     documents = []
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
+  // Non-conformité ouverte depuis le Planning : on déplie sa catégorie
+  useEffect(() => { if (cible) setIsExpanded(true); }, [cible]);
   const [isAddPointModalOpen, setIsAddPointModalOpen] = useState(false);
   const [isEditingNom, setIsEditingNom] = useState(false);
   const [editedNom, setEditedNom] = useState(domaine.nom);
@@ -115,6 +118,7 @@ export function ControleQualiteDomaineItem({
                     <ControleQualiteSousCategorieItem
                       key={sc.id}
                       sousCategorie={sc}
+                      cible={cible?.sousCategorieId === sc.id ? cible : null}
                       resultatsSousCategorie={resultatsDomaine[sc.id] || {}}
                       chantierId={chantierId}
                       modeleId={modeleId}
