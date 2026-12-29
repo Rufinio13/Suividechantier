@@ -15,19 +15,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { format, parseISO } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import { StorageImage } from '@/components/StorageImage.jsx';
-import { openStorageFile } from '@/lib/storage';
-import { NonConformiteMobile } from '@/components/planning/NonConformiteMobile.jsx';
-import { useEstMobile } from '@/components/taches/PointsBE.jsx';
+import { parseISO } from 'date-fns';
+import { NonConformitesListe } from '@/components/planning/NonConformitesListe.jsx';
 import { CommentairesBloc, noteTerminee } from '@/components/planning/CommentairesBloc.jsx';
 
 // onOuvrirNC(cible) : ouvre une non-conformité dans l'onglet Contrôle qualité de la fiche chantier
 export function Planning({ isEmbedded = false, embeddedChantierId = null, onOuvrirNC }) {
   const params = useParams();
   const navigate = useNavigate();
-  const mobile = useEstMobile();
   const chantierId = isEmbedded ? embeddedChantierId : params.id;
   
   console.log("🏗️ Planning - isEmbedded:", isEmbedded, "| embeddedChantierId:", embeddedChantierId, "| params.id:", params.id, "| chantierId final:", chantierId);
@@ -284,33 +279,6 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null, onOuvr
     }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
-    try { 
-      return format(parseISO(dateString), 'dd MMM yyyy HH:mm', { locale: fr }); 
-    } catch (error) { 
-      return 'Date invalide'; 
-    }
-  };
-
-  const formatDateOnly = (dateString) => {
-    if (!dateString) return 'N/A';
-    try { 
-      return format(parseISO(dateString), 'dd MMM yyyy', { locale: fr }); 
-    } catch (error) { 
-      return 'Date invalide'; 
-    }
-  };
-
-  const formatDateTime = (dateString) => {
-    if (!dateString) return 'N/A';
-    try { 
-      return format(parseISO(dateString), 'dd/MM/yyyy HH:mm', { locale: fr }); 
-    } catch (error) { 
-      return 'Date invalide'; 
-    }
-  };
-
   if (loading && !isEmbedded) return <div className="flex justify-center items-center h-64">Chargement...</div>;
 
   if (!chantier && !isEmbedded) {
@@ -491,121 +459,8 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null, onOuvr
         </CardHeader>
         <CardContent>
           {pointsNCNonValides.length > 0 ? (
-            <ul className="space-y-3">
-              {pointsNCNonValides.map((pnc, idx) => mobile ? (
-                <NonConformiteMobile key={`${pnc.modeleId}-${pnc.pointControleId}-${idx}`} pnc={pnc}
-                  artisan={nomArtisan(pnc.soustraitant_id)}
-                  onOuvrir={() => ouvrirNC(pnc)} onValider={() => handleValiderReprise(pnc)} />
-              ) : (
-                <li key={`${pnc.modeleId}-${pnc.pointControleId}-${idx}`} className={`p-3 border rounded-md ${
-                  pnc.artisan_repris ? 'bg-yellow-50 border-yellow-300' : 'bg-red-50 border-red-200'
-                }`}>
-                  <div className="flex justify-between items-start">
-                    <div className="flex-1">
-                      <button type="button" onClick={() => ouvrirNC(pnc)} title="Ouvrir la non-conformité (photos, plans…)"
-                        className="text-left font-medium text-sm text-red-700 hover:underline">
-                        {pnc.libelle}
-                      </button>
-                      <p className="text-xs text-slate-500">
-                        {pnc.modeleTitre} &gt; {pnc.categorieNom} &gt; {pnc.sousCategorieNom}
-                        {pnc.isChantierSpecific && (
-                          <span className="ml-2 text-purple-600 font-medium">
-                            [Point spécifique chantier]
-                          </span>
-                        )}
-                      </p>
-                      {pnc.explicationNC && (
-                        <p className="text-xs text-slate-600 mt-1">
-                          Explication: {pnc.explicationNC}
-                        </p>
-                      )}
-                      {pnc.artisan_repris && (
-                        <p className="text-xs text-yellow-700 mt-1 font-medium bg-yellow-100 px-2 py-1 rounded inline-block">
-                          ✅ Reprise marquée par l'artisan le {formatDateTime(pnc.artisan_repris_date)}
-                        </p>
-                      )}
-                    </div>
-                    
-                    <div className="flex items-center space-x-2 ml-3">
-                      <Checkbox
-                        id={`valider-${pnc.modeleId}-${pnc.pointControleId}`}
-                        checked={false}
-                        onCheckedChange={() => handleValiderReprise(pnc)}
-                      />
-                      <Label 
-                        htmlFor={`valider-${pnc.modeleId}-${pnc.pointControleId}`}
-                        className="text-xs font-medium text-green-700 cursor-pointer"
-                      >
-                        Valider
-                      </Label>
-                    </div>
-                  </div>
-
-                  {pnc.artisan_repris_photos && pnc.artisan_repris_photos.length > 0 && (
-                    <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
-                      <p className="text-xs font-medium text-green-700 mb-1">📸 Photos de reprise (artisan) :</p>
-                      <div className="flex gap-2 flex-wrap">
-                        {pnc.artisan_repris_photos.map((photo, i) => (
-                          <StorageImage 
-                            key={i} 
-                            src={photo.url || photo} 
-                            alt={`Reprise ${i+1}`}
-                            className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80"
-                            onClick={() => openStorageFile(photo.url || photo)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {pnc.artisan_repris_commentaire && (
-                    <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
-                      <p className="text-xs font-medium text-green-700 mb-1">💬 Commentaire reprise (artisan) :</p>
-                      <p className="text-sm text-green-800">{pnc.artisan_repris_commentaire}</p>
-                    </div>
-                  )}
-
-                  <div className="mt-2 pt-2 border-t border-red-100 space-y-2">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="font-medium text-slate-600">Reprise au plus tard: </span> 
-                        {pnc.dateReprisePrevisionnelle ? (
-                          formatDateOnly(pnc.dateReprisePrevisionnelle)
-                        ) : (
-                          <span className="italic text-slate-400">Non déf.</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="font-medium text-slate-600">Statut: </span> 
-                        {pnc.artisan_repris ? (
-                          <span className="text-yellow-600 font-semibold">En attente validation</span>
-                        ) : (
-                          <span className="text-red-600 font-semibold">À reprendre</span>
-                        )}
-                      </div>
-                    </div>
-                    
-                    {pnc.soustraitant_id && (
-                      <div className="text-xs">
-                        <span className="font-medium text-slate-600">Artisan concerné: </span>
-                        <span className="text-orange-700 font-medium">
-                          {sousTraitants.find(st => st.id === pnc.soustraitant_id)?.nomsocieteST || 
-                          `${sousTraitants.find(st => st.id === pnc.soustraitant_id)?.PrenomST} ${sousTraitants.find(st => st.id === pnc.soustraitant_id)?.nomST}` ||
-                          'Inconnu'}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {pnc.date_intervention_artisan && (
-                      <div className="text-xs">
-                        <span className="font-medium text-slate-600">Intervention prévue le: </span>
-                        <span className="text-blue-700 font-medium">{formatDateOnly(pnc.date_intervention_artisan)}</span>
-                      </div>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <NonConformitesListe points={pointsNCNonValides} nomArtisan={nomArtisan}
+              onOuvrir={ouvrirNC} onValider={handleValiderReprise} />
           ) : (
             <p className="text-muted-foreground text-center py-4">
               Aucune non-conformité en attente de reprise pour ce chantier. Bravo !
