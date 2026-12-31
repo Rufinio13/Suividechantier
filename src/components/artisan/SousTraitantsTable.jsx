@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, ArrowUpDown, Edit, Eye, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ const COLONNES = [
  * lignes : artisans enrichis d'un champ `etat` ({ decennale, urssaf } de getEtatAttestations)
  */
 export function SousTraitantsTable({ lignes, onOuvrir, onSupprimer, peutSupprimer }) {
+  const navigate = useNavigate();
   const [tri, setTri] = useState({ cle: "societe", sens: 1 });
 
   const lignesTriees = useMemo(() => {
@@ -127,7 +129,7 @@ export function SousTraitantsTable({ lignes, onOuvrir, onSupprimer, peutSupprime
                 <td className="px-3 py-2"><BadgeAttestation etat={st.etat.urssaf} /></td>
                 <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                   <div className="flex justify-end gap-1">
-                    <Button size="icon" variant="ghost" title="Voir son espace" onClick={() => window.open(`/apercu-artisan/${st.id}`, "_blank")}>
+                    <Button size="icon" variant="ghost" title="Voir son espace" onClick={() => navigate(`/apercu-artisan/${st.id}`)}>
                       <Eye className="h-4 w-4" />
                     </Button>
                     <Button size="icon" variant="ghost" title="Modifier" onClick={() => onOuvrir(st)}>

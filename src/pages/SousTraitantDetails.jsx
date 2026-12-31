@@ -293,7 +293,7 @@ export function SousTraitantDetails() {
 
         {!isEditing && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => window.open(`/apercu-artisan/${sousTraitant.id}`, '_blank')}>
+            <Button variant="outline" onClick={() => navigate(`/apercu-artisan/${sousTraitant.id}`)}>
               <Eye className="mr-2 h-4 w-4" /> Voir son espace
             </Button>
             <Button variant="outline" onClick={() => setIsEditing(true)}>

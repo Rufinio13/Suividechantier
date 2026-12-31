@@ -215,7 +215,7 @@ export function SousTraitantsList() {
                       size="icon"
                       variant="ghost"
                       title="Voir son espace"
-                      onClick={() => window.open(`/apercu-artisan/${st.id}`, '_blank')}
+                      onClick={() => navigate(`/apercu-artisan/${st.id}`)}
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
