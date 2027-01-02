@@ -1,6 +1,6 @@
 // src/pages/Login.jsx
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -11,9 +11,15 @@ import { AlertCircle, Mail } from 'lucide-react';
 import logoEvabois from '@/assets/logo-evabois.png';
 
 export function Login() {
-  const { signIn, loading } = useAuth();
+  const { signIn, loading, user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  // Page demandée avant la connexion (marché à signer ouvert depuis un mail)
+  const retour = useLocation().state?.retour;
+
+  useEffect(() => {
+    if (user && retour) navigate(retour, { replace: true });
+  }, [user, retour, navigate]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,7 +57,7 @@ export function Login() {
         description: 'Bienvenue !',
         duration: 2000
       });
-      navigate('/');
+      if (!retour) navigate('/');
     }
   };
 

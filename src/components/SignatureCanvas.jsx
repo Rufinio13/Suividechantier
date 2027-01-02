@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label';
 import { X, Pen } from 'lucide-react';
 
 const LINE_WIDTH = 2.5;
+const LONGUEUR_MIN = 40; // px tracés au minimum : un simple clic n'est pas une signature
 const EXPORT_HEIGHT = 200; // hauteur fixe de l'image exportée, quel que soit l'écran
 
 // Image PNG de la signature, recadrée sur le tracé, à une résolution fixe.
@@ -43,6 +44,17 @@ function exportStrokes(strokes, w, h) {
   return { dataUrl, width: bw, height: bh };
 }
 
+// Longueur totale tracée, en pixels affichés
+function longueurTracee(strokes, w, h) {
+  let total = 0;
+  for (const s of strokes) {
+    for (let i = 1; i < s.length; i++) {
+      total += Math.hypot((s[i].x - s[i - 1].x) * w, (s[i].y - s[i - 1].y) * h);
+    }
+  }
+  return total;
+}
+
 function drawStroke(ctx, stroke, w, h) {
   if (!stroke.length) return;
   ctx.beginPath();
@@ -69,6 +81,7 @@ export function SignatureCanvas({ onSignatureCapture, onClear }) {
   const currentStrokeRef = useRef(null);
   const activePointerRef = useRef(null);
   const [isEmpty, setIsEmpty] = useState(true);
+  const [tropCourt, setTropCourt] = useState(false);
 
   const onCaptureRef = useRef(onSignatureCapture);
   useEffect(() => { onCaptureRef.current = onSignatureCapture; }, [onSignatureCapture]);
@@ -169,6 +182,9 @@ export function SignatureCanvas({ onSignatureCapture, onClear }) {
     activePointerRef.current = null;
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const court = longueurTracee(strokesRef.current, canvas.clientWidth, canvas.clientHeight) < LONGUEUR_MIN;
+    setTropCourt(court);
+    if (court) return; // rien n'est transmis : le bouton « Signer » reste inactif
     try {
       const result = exportStrokes(strokesRef.current, canvas.clientWidth, canvas.clientHeight);
       if (result) onCaptureRef.current?.(result);
@@ -270,6 +286,7 @@ export function SignatureCanvas({ onSignatureCapture, onClear }) {
     activePointerRef.current = null;
     redraw();
     setIsEmpty(true);
+    setTropCourt(false);
     onClear?.();
   };
 
@@ -311,11 +328,16 @@ export function SignatureCanvas({ onSignatureCapture, onClear }) {
         {isEmpty && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <p className="text-muted-foreground text-sm">
-              Signez ici avec votre souris ou votre doigt
+              Signez ici : maintenez le clic (ou le doigt) appuyé et dessinez
             </p>
           </div>
         )}
       </div>
+      {tropCourt && (
+        <p className="text-sm text-orange-700" role="status">
+          Signature trop courte : gardez le clic (ou le doigt) appuyé pendant que vous dessinez.
+        </p>
+      )}
     </div>
   );
 }

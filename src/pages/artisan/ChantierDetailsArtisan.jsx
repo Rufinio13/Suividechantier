@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext';
+import { useSousTraitant } from '@/context/SousTraitantContext';
 import { useReferentielCQ } from '@/context/ReferentielCQContext';
 import { useArtisanPreview } from '@/context/ArtisanPreviewContext';
 import { useMonSousTraitantId } from '@/hooks/useMonSousTraitantId';
@@ -33,13 +34,14 @@ export function ChantierDetailsArtisan() {
   const [nouveauxDocsCount, setNouveauxDocsCount] = useState(0);
 
   const monSousTraitantId = useMonSousTraitantId();
+  const { loading: sousTraitantsLoading } = useSousTraitant();
 
   const chantier = useMemo(
     () => chantiers?.find((c) => c.id === id),
     [chantiers, id]
   );
 
-  const hasAccessToChantier = useMemo(() => {
+  const aUneTache = useMemo(() => {
     if (!monSousTraitantId || !id) return false;
     return taches.some(t => 
       t.chantierid === id && 
@@ -47,6 +49,29 @@ export function ChantierDetailsArtisan() {
       t.assigneid === monSousTraitantId
     );
   }, [taches, id, monSousTraitantId]);
+
+  // Un marché peut être envoyé avant toute tâche : un document adressé à
+  // l'artisan suffit pour ouvrir le chantier (sinon il ne pourrait pas le signer).
+  const [aUnDocument, setAUnDocument] = useState(null); // null = vérification en cours
+  useEffect(() => {
+    if (!monSousTraitantId || !id || aUneTache) return;
+    let annule = false;
+    setAUnDocument(null);
+    supabase
+      .from('documents_chantier')
+      .select('id')
+      .eq('chantier_id', id)
+      .eq('artisan_id', monSousTraitantId)
+      .limit(1)
+      .then(({ data, error }) => {
+        if (error) console.error('Erreur vérification accès chantier:', error);
+        if (!annule) setAUnDocument(!!data?.length);
+      });
+    return () => { annule = true; };
+  }, [monSousTraitantId, id, aUneTache]);
+
+  const hasAccessToChantier = aUneTache || aUnDocument === true;
+  const verificationAcces = (!monSousTraitantId && sousTraitantsLoading) || (!!monSousTraitantId && !aUneTache && aUnDocument === null);
 
   const ncCount = useMemo(() => {
     if (!monSousTraitantId || !id || !controles || !modelesCQ) return 0;
@@ -158,7 +183,7 @@ export function ChantierDetailsArtisan() {
     };
   }, [monSousTraitantId, id, activeTab]);
 
-  if (loading) {
+  if (loading || verificationAcces) {
     return (
       <div className="flex justify-center items-center h-64">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>

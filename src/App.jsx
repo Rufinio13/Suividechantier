@@ -60,7 +60,11 @@ export function PrivateRoute({ children }) {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    // Lien « Signer le document » d'un mail : y revenir après la connexion
+    const versSignature = location.pathname.startsWith('/artisan/') && new URLSearchParams(location.search).has('signer');
+    return <Navigate to="/login" replace state={versSignature ? { retour: location.pathname + location.search } : undefined} />;
+  }
 
   if (profile?.actif === false) return <CompteDesactive />;
 

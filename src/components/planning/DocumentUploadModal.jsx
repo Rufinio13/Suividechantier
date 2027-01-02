@@ -269,6 +269,7 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
           nomFichier: file.name, chantierNom,
           typeDocument: TYPE_LABELS.marche_travaux,
           necessite_signature: true,
+          chantierId, documentId: insertedDoc.id, // lien direct vers la signature
           urlFichier: await getSignedUrl(filePath, { bucket: 'documents-chantiers', expiresIn: EMAIL_EXPIRES_IN }).catch(() => null),
           expediteur,
           artisanPrenom: destinataire.prenom,

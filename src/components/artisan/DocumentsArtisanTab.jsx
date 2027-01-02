@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
@@ -11,7 +12,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useArtisanPreview } from '@/context/ArtisanPreviewContext';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { SignatureCanvas } from '@/components/SignatureCanvas';
+import { SignaturePad } from '@/components/SignaturePad';
 import { PdfViewer } from '@/components/PdfViewer';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { TYPE_PLAN_LABELS, TYPES_PLAN } from '@/components/planning/DocumentUploadModal';
@@ -338,11 +339,33 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
     }
   };
 
+  // Lien direct du mail (?signer=<document>) : ouvrir tout de suite le marché à signer
+  const [searchParams, setSearchParams] = useSearchParams();
+  const docASigner = searchParams.get('signer');
+  useEffect(() => {
+    if (!docASigner || loading) return;
+    const doc = documents.find(d => String(d.id) === docASigner);
+    // Retirer le paramètre : ne pas rouvrir le document après signature ou annulation
+    setSearchParams(prev => {
+      const suivant = new URLSearchParams(prev);
+      suivant.delete('signer');
+      return suivant;
+    }, { replace: true });
+    if (doc?.signature_statut === 'en_attente' && doc.artisan_assigne_signature === soustraitantId) {
+      handleViewDocument(doc);
+    } else {
+      toast(doc?.signature_statut === 'signe'
+        ? { title: 'Document déjà signé ✅', description: 'Vous pouvez le télécharger dans la liste ci-dessous.' }
+        : { title: 'Document introuvable', description: "Ce document n'est plus disponible. Contactez votre conducteur de travaux.", variant: 'destructive' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docASigner, loading, documents]);
+
   const handleSignDocument = async () => {
     if (!signatureData || !selectedDoc) {
       toast({
         title: 'Signature requise',
-        description: 'Veuillez dessiner votre signature',
+        description: 'Tapez votre nom ou dessinez votre signature',
         variant: 'destructive',
       });
       return;
@@ -545,7 +568,7 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
               La signature d'un document engage l'artisan personnellement : elle n'est pas disponible depuis l'aperçu agence. Seul l'artisan peut signer, connecté avec son propre compte.
             </div>
           ) : (
-            <SignatureCanvas
+            <SignaturePad
               onSignatureCapture={setSignatureData}
               onClear={() => setSignatureData(null)}
             />
