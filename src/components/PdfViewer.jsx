@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { chargerPdfjs } from '@/lib/pdfjs';
 
 // Safari iOS ne libère la mémoire d'un canvas qu'une fois ramené à 0×0 :
 // sans ça, chaque re-rendu (rotation…) s'additionne jusqu'au plantage de l'onglet.
@@ -42,11 +43,7 @@ export function PdfViewer({ blob, url, maxHeight = '70vh' }) {
     (async () => {
       try {
         setStatus('loading');
-        // Build "legacy" : inclut les polyfills (Promise.withResolvers, etc.)
-        // absents des iPhone sous iOS < 17.4 et des anciens Android.
-        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-        const { default: workerUrl } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
-        pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+        const pdfjs = await chargerPdfjs();
 
         pdf = await pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false }).promise;
         if (cancelled) return;

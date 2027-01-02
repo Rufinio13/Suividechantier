@@ -15,6 +15,11 @@ import { fr } from 'date-fns/locale';
 import { SignaturePad } from '@/components/SignaturePad';
 import { PdfViewer } from '@/components/PdfViewer';
 import { PDFDocument, rgb } from 'pdf-lib';
+import { chargerPdfjs } from '@/lib/pdfjs';
+import { trouverZones, remplirZones } from '@/lib/zonesSignature';
+import { useSousTraitant } from '@/context/SousTraitantContext';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { TYPE_PLAN_LABELS, TYPES_PLAN } from '@/components/planning/DocumentUploadModal';
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -130,6 +135,10 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
   const [signing, setSigning] = useState(false);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [pdfBlob, setPdfBlob] = useState(null);
+  // Cases à remplir repérées dans le PDF (vide : ancien modèle, signature en bas de page)
+  const [zones, setZones] = useState([]);
+  const [lieu, setLieu] = useState('');
+  const { sousTraitants } = useSousTraitant();
 
   // Libérer l'URL locale du PDF quand on la remplace ou qu'on quitte la page
   useEffect(() => {
@@ -143,6 +152,7 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
     setPdfUrl(null);
     setPdfBlob(null);
     setSignatureData(null);
+    setZones([]);
   };
   const [expandedCategories, setExpandedCategories] = useState({
     bon_commande: true,
@@ -289,6 +299,14 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
 
         // Forcer le type PDF : certains navigateurs mobiles n'ouvrent pas un blob sans type
         const pdfData = data.type === 'application/pdf' ? data : new Blob([data], { type: 'application/pdf' });
+        let zonesTrouvees = [];
+        try {
+          zonesTrouvees = await trouverZones(await chargerPdfjs(), await pdfData.arrayBuffer());
+        } catch (err) {
+          console.error('Repérage des cases de signature impossible:', err);
+        }
+        setZones(zonesTrouvees);
+        setLieu(sousTraitants?.find(st => st.id === soustraitantId)?.ville || '');
         setPdfBlob(pdfData);
         setPdfUrl(URL.createObjectURL(pdfData));
 
@@ -371,6 +389,11 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
       return;
     }
 
+    if (zones.length > 0 && !lieu.trim()) {
+      toast({ title: 'Lieu requis', description: 'Indiquez la ville où vous signez', variant: 'destructive' });
+      return;
+    }
+
     setSigning(true);
     let etape = 'session';
 
@@ -412,9 +435,18 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
       const signatureHeight = ratio > boxW / boxH ? boxW / ratio : boxH;
 
       const nomComplet = [profile?.prenom, profile?.nom].filter(Boolean).join(' ').trim() || 'Artisan';
-      const dateSignature = format(new Date(), "dd/MM/yyyy 'à' HH:mm", { locale: fr });
+      const maintenant = new Date();
+      const dateSignature = format(maintenant, "dd/MM/yyyy 'à' HH:mm", { locale: fr });
 
-      pdfDoc.getPages().forEach((page) => {
+      if (zones.length > 0) {
+        await remplirZones(pdfDoc, zones, {
+          image: signatureImage,
+          ratio,
+          lieu: pdfSafeText(lieu.trim()),
+          date: format(maintenant, 'dd/MM/yyyy'),
+          mention: pdfSafeText(`Signé électroniquement par ${nomComplet} le ${dateSignature}`),
+        });
+      } else pdfDoc.getPages().forEach((page) => {
         const { width } = page.getSize();
 
         const x = width - boxW - 50;
@@ -563,6 +595,22 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
             </div>
           )}
 
+          {!disableSignature && zones.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="signature-lieu">Fait à (ville) *</Label>
+              <Input
+                id="signature-lieu"
+                value={lieu}
+                onChange={(e) => setLieu(e.target.value)}
+                maxLength={60}
+                placeholder="Ville où vous signez"
+              />
+              <p className="text-xs text-muted-foreground">
+                Le lieu, la date du jour et votre signature seront placés dans toutes les cases prévues du marché.
+              </p>
+            </div>
+          )}
+
           {disableSignature ? (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
               La signature d'un document engage l'artisan personnellement : elle n'est pas disponible depuis l'aperçu agence. Seul l'artisan peut signer, connecté avec son propre compte.
@@ -596,7 +644,7 @@ export function DocumentsArtisanTab({ chantierId, soustraitantId, disableSignatu
             {!disableSignature && (
               <Button
                 onClick={handleSignDocument}
-                disabled={!signatureData || signing}
+                disabled={!signatureData || signing || (zones.length > 0 && !lieu.trim())}
                 className="flex-1 bg-green-600 hover:bg-green-700"
               >
                 <CheckCircle className="mr-2 h-4 w-4" />
